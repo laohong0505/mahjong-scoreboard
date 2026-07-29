@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <title>积分展示端 - 最终皮肤版</title>
+    <script src="https://cdn.socket.io/4.0.0/socket.io.min.js"></script>
+    <style>
+        html, body { background-color: #00FF00 !important; margin: 0; padding: 5px; display: flex; flex-direction: column; align-items: center; overflow-y: auto; }
+        .header-group { text-align: center; margin-bottom: 20px; display: flex; flex-direction: column; align-items: center; gap: 20px; width: 100%; }
+        .arena { position: relative; width: 780px; height: 520px; margin-top: 10px; }
+        .player-card { position: absolute; width: 256px; height: 160px; border-radius: 12px; padding: 3px; box-shadow: 0 10px 20px rgba(0,0,0,0.6); }
+        .card-inner { background: #fff; width: 100%; height: 100%; border-radius: 9px; display: flex; flex-direction: column; overflow: hidden; }
+        .card-top { height: 50%; display: flex; align-items: center; padding: 0 15px; position: relative; border-bottom: 2px solid #111; justify-content: center; }
+        .card-bottom { height: 50%; display: flex; justify-content: center; align-items: center; }
+        .badge { position: absolute; left: 15px; width: 38px; height: 38px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-weight: 900; font-size: 1.2em; }
+        .name { font-size: 2.2em; font-weight: 900; text-align: center; max-width: 180px; white-space: nowrap; overflow: hidden; }
+        .score { font-size: 2.6em; font-weight: 900; }
+        
+        /* 🚀 坐标精准排布 (南北内移，东西拉开) */
+        #card-p1 { top: -20px; left: 262px; }   /* 东 (顶) */
+        #card-p2 { top: 180px; left: 464px; }  /* 南 (右内移) */
+        #card-p3 { top: 380px; left: 262px; }  /* 西 (底拉开) */
+        #card-p4 { top: 180px; left: 60px; }   /* 北 (左内移) */
+
+        .vs-logo { position: absolute; top: 220px; left: 355px; font-family: Impact; font-size: 50px; font-style: italic; transform: rotate(-5deg); }
+        .broadcast-bar { margin-top: 55px; padding: 18px 75px; border-radius: 75px; font-size: 2.25em; font-weight: 900; display: none; align-items: center; gap: 15px; margin-bottom: 30px; }
+
+        /* 🏆 皮肤样式 1: 尊贵黑金 (Gold) */
+        body.skin-gold .main-title { font-size: 4.2em; font-weight: 900; color: #ffd700; letter-spacing: 8px; -webkit-text-stroke: 2px #6b4c1a; text-shadow: 0 4px 0 #b38b22, 0 8px 3px rgba(0,0,0,0.5); }
+        body.skin-gold .sub-title { font-size: 2.8em; background: linear-gradient(to bottom, #d32f2f, #9c1414); color: #fff; padding: 15px 70px; border-radius: 60px; border: 4px solid #730d0d; }
+        body.skin-gold .player-card { background: linear-gradient(135deg, #fceabb, #f8b500, #b8860b, #fceabb); }
+        body.skin-gold .theme-east { background: #5e1975; } body.skin-gold .theme-south { background: #16416C; } body.skin-gold .theme-west { background: #a03b12; } body.skin-gold .theme-north { background: #ff7e00; }
+        body.skin-gold .badge { border: 2px solid #f8b500; color: #ffd700; text-shadow: 1px 1px 2px #000; }
+        body.skin-gold .name { color: #fff; text-shadow: 2px 2px 4px #000; }
+        body.skin-gold .card-bottom { background: linear-gradient(to bottom, #fffef9, #f2dec5); }
+        body.skin-gold .vs-logo { color: #d32f2f; -webkit-text-stroke: 2px #f8b500; text-shadow: 0 4px 0 #600a0a; }
+        body.skin-gold .broadcast-bar { background: linear-gradient(to bottom, #ffb300, #ff8f00); color: #fff; border: 4px solid #fff; }
+
+        /* 🌌 皮肤样式 2: 赛博霓虹 (Cyber) */
+        body.skin-cyber .main-title { font-size: 4.2em; color: #00f2ff; -webkit-text-stroke: 1px #ff00ff; text-shadow: 0 0 20px #00f2ff; }
+        body.skin-cyber .sub-title { font-size: 2.8em; background: #000; color: #ff00ff; border: 3px solid #ff00ff; box-shadow: 0 0 15px #ff00ff; padding: 10px 50px; }
+        body.skin-cyber .player-card { background: #00f2ff; border: 2px solid #ff00ff; box-shadow: 0 0 15px #00f2ff; }
+        body.skin-cyber .card-inner { background: #0b0e14; }
+        body.skin-cyber .card-top { border-bottom: 2px solid #00f2ff; background: #1a1f29; }
+        body.skin-cyber .badge { color: #00f2ff; border: 2px solid #00f2ff; text-shadow: 0 0 5px #00f2ff; }
+        body.skin-cyber .name { color: #00f2ff; }
+        body.skin-cyber .card-bottom { background: #0b0e14; }
+        body.skin-cyber .score { color: #ff00ff; text-shadow: 0 0 10px #ff00ff; }
+        body.skin-cyber .vs-logo { color: #ff00ff; -webkit-text-stroke: 1px #00f2ff; text-shadow: 0 0 15px #ff00ff; }
+        body.skin-cyber .broadcast-bar { background: #000; border: 3px solid #00f2ff; color: #00f2ff; box-shadow: 0 0 20px #00f2ff; }
+
+        /* 🖌️ 皮肤样式 3: 水墨中国 (Ink) */
+        body.skin-ink .main-title { font-size: 4.2em; color: #000; font-family: 'LiSu', cursive; }
+        body.skin-ink .sub-title { font-size: 2.8em; background: #d32f2f; color: #fff; font-family: 'LiSu', cursive; padding: 10px 60px; }
+        body.skin-ink .player-card { background: #333; border: 3px solid #000; }
+        body.skin-ink .card-inner { background: #f4f1de; }
+        body.skin-ink .card-top { background: #e0dcc5; border-bottom: 2px solid #000; }
+        body.skin-ink .badge { background: #d32f2f !important; color: #fff; border: none; border-radius: 4px; }
+        body.skin-ink .name { color: #000; font-family: 'LiSu', cursive; }
+        body.skin-ink .card-bottom { background: #f4f1de; }
+        body.skin-ink .score { color: #000; font-family: 'Georgia', serif; font-weight: bold; }
+        body.skin-ink .vs-logo { color: #000; -webkit-text-stroke: 0; font-family: 'LiSu', cursive; }
+        body.skin-ink .broadcast-bar { background: #fff; border: 3px solid #000; color: #000; font-family: 'LiSu', cursive; }
+    </style>
+</head>
+<body class="skin-gold">
+    <div class="header-group">
+        <div class="main-title" id="ui-title"></div>
+        <div class="sub-title" id="ui-subtitle"></div>
+    </div>
+    <div class="arena">
+        <div class="player-card" id="card-p1"><div class="card-inner"><div class="card-top theme-east"><div class="badge">东</div><div class="name" id="name-p1"></div></div><div class="card-bottom"><div class="score" id="score-p1"></div></div></div></div>
+        <div class="player-card" id="card-p2"><div class="card-inner"><div class="card-top theme-south"><div class="badge">南</div><div class="name" id="name-p2"></div></div><div class="card-bottom"><div class="score" id="score-p2"></div></div></div></div>
+        <div class="vs-logo">VS</div>
+        <div class="player-card" id="card-p3"><div class="card-inner"><div class="card-top theme-west"><div class="badge">西</div><div class="name" id="name-p3"></div></div><div class="card-bottom"><div class="score" id="score-p3"></div></div></div></div>
+        <div class="player-card" id="card-p4"><div class="card-inner"><div class="card-top theme-north"><div class="badge">北</div><div class="name" id="name-p4"></div></div><div class="card-bottom"><div class="score" id="score-p4"></div></div></div></div>
+    </div>
+    <div class="broadcast-bar" id="broadcast-box">🎙️ 解说：<span id="ui-msg1"></span></div>
+<script>
+    var socket = io();
+    socket.on('update_data', function(data) {
+        document.body.className = 'skin-' + (data.theme || 'gold'); // 🚀 切换皮肤类名
+        document.body.style.fontFamily = data.font_family;
+        document.body.style.fontSize = data.font_size + 'px'; 
+        document.getElementById('ui-title').innerText = data.title;
+        let subEl = document.getElementById('ui-subtitle');
+        if(data.subtitle && data.subtitle.trim() !== '') {
+            subEl.innerText = data.subtitle; subEl.style.display = 'inline-block';
+        } else { subEl.style.display = 'none'; }
+        document.getElementById('ui-msg1').innerText = data.msg1 || '';
+        document.getElementById('broadcast-box').style.display = (data.msg1 && data.msg1.trim()) ? 'flex' : 'none';
+        data.players.forEach(p => {
+            document.getElementById('name-' + p.id).innerText = p.name;
+            let sEl = document.getElementById('score-' + p.id);
+            sEl.innerText = p.score;
+            sEl.style.color = (document.body.classList.contains('skin-gold') && parseInt(p.score) < 0) ? '#c0392b' : '';
+        });
+    });
+</script>
+</body>
+</html>

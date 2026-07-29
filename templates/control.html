@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <title>积分控制台</title>
+    <script src="https://cdn.socket.io/4.0.0/socket.io.min.js"></script>
+    <style>
+        body { font-family: 'Microsoft YaHei', sans-serif; background: #f0f2f5; padding: 15px; margin: 0; }
+        .card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); margin-bottom: 12px; }
+        h3 { margin: 0 0 12px 0; color: #1a1a1a; font-size: 15px; border-left: 4px solid #007bff; padding-left: 10px;}
+        .form-group { margin-bottom: 8px; display: flex; align-items: center; gap: 10px;}
+        .form-group label { width: 70px; font-size: 13px; color: #666; flex-shrink: 0;}
+        input, select { padding: 8px; border: 1px solid #ddd; border-radius: 6px; outline: none; font-size: 13px;}
+        .player-row { border-bottom: 1px solid #f0f0f0; padding-bottom: 12px; margin-bottom: 12px; }
+        .calc-area { display: flex; gap: 5px; margin-bottom: 8px; align-items: center;}
+        .calc-area input { width: 65px; border: 2px solid #007bff; font-weight: bold; color: #007bff; text-align: center;}
+        .btn { border: none; width: 65px; height: 35px; border-radius: 6px; color: white; font-weight: bold; cursor: pointer; font-size: 12px;}
+        .btn-add { background: #28a745; } .btn-sub { background: #dc3545; }
+        .info-area { display: flex; align-items: flex-start; gap: 8px; }
+        .info-area input.name { width: 140px; font-weight: bold; background: #f8f9fa; flex-shrink: 0;}
+        .info-area input.score { width: 45px; font-weight: bold; text-align: center; background: #fffdf2; border: 1px solid #e0c233; flex-shrink: 0;}
+        .history-log { flex: 1; font-size: 11px; color: #666; background: #fafafa; padding: 5px 8px; border-radius: 5px; min-height: 24px; word-break: break-all; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h3>🎨 全局设置</h3>
+        <div class="form-group"><label>界面皮肤</label>
+            <select id="in-theme" onchange="syncData()" style="flex:1">
+                <option value="gold">🏆 尊贵黑金 (电竞版)</option>
+                <option value="cyber">🌌 赛博霓虹 (潮流版)</option>
+                <option value="ink">🖌️ 新中式水墨 (经典版)</option>
+            </select>
+        </div>
+        <div class="form-group"><label>全局字体</label>
+            <select id="in-font" onchange="syncData()" style="flex:1">
+                <option value="'Microsoft YaHei', sans-serif">微软雅黑</option>
+                <option value="'SimHei', sans-serif">黑体</option>
+                <option value="'LiSu', cursive">隶书</option>
+            </select>
+        </div>
+        <div class="form-group"><label>全局字号</label><input type="number" id="in-font-size" oninput="syncData()" style="flex:1"></div>
+        <div class="form-group"><label>大标题</label><input type="text" id="in-title" style="flex:1" oninput="syncData()"></div>
+        <div class="form-group"><label>合规标语</label><input type="text" id="in-subtitle" placeholder="留空则彻底隐藏" style="flex:1" oninput="syncData()"></div>
+        <div class="form-group"><label>解说播报</label><input type="text" id="in-msg1" placeholder="留空则隐藏" style="flex:1" oninput="syncData()"></div>
+    </div>
+    <div class="card">
+        <h3>👥 实时比分操控 (回车自动加分跳转)</h3>
+        <div id="players-container"></div>
+    </div>
+<script>
+    var socket = io();
+    var isInit = false;
+    var playerLogs = ["", "", "", ""];
+    const badges = ['东', '南', '西', '北'];
+
+    socket.on('update_data', function(data) {
+        if (!isInit) {
+            document.getElementById('in-theme').value = data.theme || 'gold';
+            document.getElementById('in-font').value = data.font_family;
+            document.getElementById('in-font-size').value = data.font_size;
+            document.getElementById('in-title').value = data.title;
+            document.getElementById('in-subtitle').value = data.subtitle || "";
+            document.getElementById('in-msg1').value = data.msg1 || '';
+            const container = document.getElementById('players-container');
+            data.players.forEach((p, i) => {
+                container.innerHTML += `
+                <div class="player-row">
+                    <div class="calc-area">
+                        <span style="display:inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #333; color: #fff; border-radius: 4px; font-weight: bold; font-size: 12px; margin-right: 3px;">${badges[i]}</span>
+                        <input type="number" id="calc-${i}" placeholder="分值" onkeydown="handleEnter(event, ${i})">
+                        <button class="btn btn-add" onclick="updateScore(${i}, 1)">+加分</button>
+                        <button class="btn btn-sub" onclick="updateScore(${i}, -1)">扣分</button>
+                    </div>
+                    <div class="info-area">
+                        <input type="text" class="name" id="name-${i}" value="${p.name}" oninput="syncData()" placeholder="选手姓名">
+                        <input type="number" class="score" id="score-${i}" value="${p.score}" oninput="syncData()">
+                        <div class="history-log" id="log-${i}">流水:</div>
+                    </div>
+                </div>`;
+            });
+            isInit = true;
+        }
+    });
+
+    function handleEnter(e, i) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            updateScore(i, 1);
+            let next_i = (i + 1) % 4; 
+            document.getElementById(`calc-${next_i}`).focus();
+        }
+    }
+
+    function updateScore(i, sign) {
+        let calc = document.getElementById(`calc-${i}`);
+        let val = parseInt(calc.value) || 0;
+        if(val === 0) return;
+        let scoreInput = document.getElementById(`score-${i}`);
+        scoreInput.value = (parseInt(scoreInput.value) || 0) + (val * sign);
+        let prefix = (val * sign) > 0 ? "+" : "";
+        playerLogs[i] += " " + prefix + (val * sign);
+        document.getElementById(`log-${i}`).innerText = "流水:" + playerLogs[i];
+        calc.value = ''; syncData();
+    }
+    
+    function syncData() {
+        let d = { 
+            theme: document.getElementById('in-theme').value,
+            font_family: document.getElementById('in-font').value,
+            font_size: parseInt(document.getElementById('in-font-size').value) || 32,
+            title: document.getElementById('in-title').value, 
+            subtitle: document.getElementById('in-subtitle').value, 
+            msg1: document.getElementById('in-msg1').value,
+            players: []
+        };
+        for(let i=0; i<4; i++) {
+            d.players.push({ id: 'p'+(i+1), name: document.getElementById(`name-${i}`).value, score: document.getElementById(`score-${i}`).value });
+        }
+        socket.emit('sync_data', d);
+    }
+</script>
+</body>
+</html>
