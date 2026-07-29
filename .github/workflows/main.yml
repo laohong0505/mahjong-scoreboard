@@ -1,18 +1,18 @@
 name: Build MacOS App
 
 on:
-  workflow_dispatch: # 允许点击按钮手动触发打包
+  workflow_dispatch: # 允许手动触发打包
 
 jobs:
   build-macos:
-    runs-on: macos-latest # 🚀 运行在 GitHub 提供的免费 Mac 服务器上
+    runs-on: macos-latest # 使用 GitHub 免费提供的 Mac 服务器
 
     steps:
     - name: 1. 拉取仓库代码
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4 # 🚀 升级到 v4
 
     - name: 2. 配置 Python 环境
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5 # 🚀 升级到 v5
       with:
         python-version: '3.11'
 
@@ -36,7 +36,7 @@ jobs:
         zip -r macOS_Scoreboard.zip 直播计分器.app
 
     - name: 6. 上传生成的安装包
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4 # 🚀 核心修复：升级到 v4 解决报错
       with:
         name: MacOS_Scoreboard_App
         path: dist/macOS_Scoreboard.zip
